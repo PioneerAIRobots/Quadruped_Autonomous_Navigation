@@ -1,0 +1,145 @@
+<?xml version="1.0"?>
+<!--
+  leg.xacro - one complete leg: hip (roll, X) -> thigh (pitch, Y) -> calf (knee, Y) -> foot
+
+  Frames match the SolidWorks parts exactly: every mesh is exported with its
+  origin ON its joint axis, so every <visual> origin here is pure zero.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="leg" params="prefix sx sy hip_mesh hip_yaw thigh_mesh use_mesh">
+
+    <!-- ===================== HIP / ABDUCTION LINK ===================== -->
+    <link name="${prefix}_hip">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 ${hip_yaw}"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/${hip_mesh}.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="${hip_r}" length="${hip_len}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 ${PI/2} 0"/>
+        <geometry><cylinder radius="${hip_r}" length="${hip_len}"/></geometry>
+      </collision>
+      <collision>
+        <origin xyz="0 ${sy*abad_y/2} 0" rpy="0 0 0"/>
+        <geometry><box size="0.072 ${abad_y} 0.085"/></geometry>
+      </collision>
+      <xacro:cyl_inertia m="${hip_mass}" r="${hip_r}" h="${hip_len}" axis="x">
+        <origin xyz="0 ${sy*0.03} 0" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+
+    <joint name="${prefix}_hip_joint" type="revolute">
+      <parent link="base_link"/>
+      <child  link="${prefix}_hip"/>
+      <origin xyz="${sx*hip_x} ${sy*hip_y} 0" rpy="0 0 0"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="${roll_lo}" upper="${roll_hi}"
+             effort="${hip_effort}" velocity="${hip_vel}"/>
+      <dynamics damping="${roll_damp}" friction="${roll_fric*fric_scale}"/>
+    </joint>
+
+    <!-- ========================== THIGH LINK ========================== -->
+    <link name="${prefix}_thigh">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/${thigh_mesh}.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="${thigh_w} ${thigh_t} ${thigh_l}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${-thigh_l/2}" rpy="0 0 0"/>
+        <geometry><box size="${thigh_w} ${thigh_t} ${thigh_l}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${thigh_mass}" x="${thigh_w}" y="${thigh_t}" z="${thigh_l}">
+        <origin xyz="0 0 ${-thigh_l*0.42}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="${prefix}_thigh_joint" type="revolute">
+      <parent link="${prefix}_hip"/>
+      <child  link="${prefix}_thigh"/>
+      <origin xyz="0 ${sy*abad_y} 0" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${pitch_lo}" upper="${pitch_hi}"
+             effort="${hip_effort}" velocity="${hip_vel}"/>
+      <dynamics damping="${leg_damp}" friction="${leg_fric*fric_scale}"/>
+    </joint>
+
+    <!-- =========================== CALF LINK ========================== -->
+    <link name="${prefix}_calf">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/calf.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="${calf_w} ${calf_t} ${calf_l}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="dark_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${-calf_l/2}" rpy="0 0 0"/>
+        <geometry><box size="${calf_w} ${calf_t} ${calf_l}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${calf_mass}" x="${calf_w}" y="${calf_t}" z="${calf_l}">
+        <origin xyz="0 0 ${-calf_l*0.45}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="${prefix}_calf_joint" type="revolute">
+      <parent link="${prefix}_thigh"/>
+      <child  link="${prefix}_calf"/>
+      <origin xyz="0 0 ${-thigh_l}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${knee_lo}" upper="${knee_hi}"
+             effort="${knee_effort}" velocity="${knee_vel}"/>
+      <dynamics damping="${leg_damp}" friction="${leg_fric*fric_scale}"/>
+    </joint>
+
+    <!-- =========================== FOOT LINK ========================== -->
+    <link name="${prefix}_foot">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/foot.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <sphere radius="${foot_r}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="rubber"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><sphere radius="${foot_r}"/></geometry>
+      </collision>
+      <xacro:sphere_inertia m="${foot_mass}" r="${foot_r}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:sphere_inertia>
+    </link>
+
+    <joint name="${prefix}_foot_joint" type="fixed">
+      <parent link="${prefix}_calf"/>
+      <child  link="${prefix}_foot"/>
+      <origin xyz="0 0 ${-calf_l}" rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

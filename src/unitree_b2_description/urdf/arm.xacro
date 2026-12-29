@@ -1,0 +1,288 @@
+<?xml version="1.0"?>
+<!--
+  arm.xacro - Z1-style 6-DOF manipulator with a two-jaw gripper.
+
+  Chain:
+    base_link -> arm_mount (fixed, a stub riser on the rear deck)
+              -> arm_link1  J1 waist        Z
+              -> arm_link2  J2 shoulder     Y
+              -> arm_link3  J3 elbow        Y
+              -> arm_link4  J4 wrist pitch  Y
+              -> arm_link5  J5 wrist yaw    Z
+              -> arm_link6  J6 roll         X
+              -> arm_jaw_left / arm_jaw_right   slide along Y, mirrored
+              -> arm_tcp (fixed, the point to plan to)
+
+  Frames match the SolidWorks parts exactly: every mesh is exported with its
+  origin ON its joint axis, so every <visual> origin here is pure zero. The
+  numbers live in const.xacro and must stay in step with
+  solidworks/SwRobotKinematics.cs.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="arm_suite" params="use_mesh">
+
+    <!-- ===================== PEDESTAL + ARM BASE ====================== -->
+    <link name="arm_mount">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_mount.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.145 0.115 ${ped_h + base_h}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="metal"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${(ped_h + base_h)/2}" rpy="0 0 0"/>
+        <geometry><box size="0.145 0.09 ${ped_h + base_h}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${arm_mount_mass}" x="0.145" y="0.115" z="${ped_h + base_h}">
+        <origin xyz="0 0 ${(ped_h + base_h)/2}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="arm_mount_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="arm_mount"/>
+      <origin xyz="${arm_x} 0 ${arm_z}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- ========================== J1  WAIST =========================== -->
+    <link name="arm_link1">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link1.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="0.044" length="0.052"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.026" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.044" length="0.052"/></geometry>
+      </collision>
+      <xacro:cyl_inertia m="${arm_l1_mass}" r="0.044" h="0.052" axis="z">
+        <origin xyz="0 0 0.026" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+
+    <joint name="arm_joint1" type="revolute">
+      <parent link="arm_mount"/>
+      <child  link="arm_link1"/>
+      <origin xyz="0 0 ${ped_h + base_h}" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${j1_lo}" upper="${j1_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ========================= J2  SHOULDER ========================= -->
+    <link name="arm_link2">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link2.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.062 0.058 ${arm_l23}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${arm_l23/2}" rpy="0 0 0"/>
+        <geometry><box size="0.062 0.058 ${arm_l23}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${arm_l2_mass}" x="0.062" y="0.058" z="${arm_l23}">
+        <origin xyz="0 0 ${arm_l23*0.45}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="arm_joint2" type="revolute">
+      <parent link="arm_link1"/>
+      <child  link="arm_link2"/>
+      <origin xyz="0 0 ${arm_l12}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${j2_lo}" upper="${j2_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ========================== J3  ELBOW =========================== -->
+    <link name="arm_link3">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link3.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.052 0.048 ${arm_l34}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${arm_l34/2}" rpy="0 0 0"/>
+        <geometry><box size="0.052 0.048 ${arm_l34}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${arm_l3_mass}" x="0.052" y="0.048" z="${arm_l34}">
+        <origin xyz="0 0 ${arm_l34*0.45}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="arm_joint3" type="revolute">
+      <parent link="arm_link2"/>
+      <child  link="arm_link3"/>
+      <origin xyz="0 0 ${arm_l23}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${j3_lo}" upper="${j3_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ======================= J4  WRIST PITCH ======================== -->
+    <link name="arm_link4">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link4.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="0.026" length="${arm_l45}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="dark_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${arm_l45/2}" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.026" length="${arm_l45}"/></geometry>
+      </collision>
+      <xacro:cyl_inertia m="${arm_l4_mass}" rotor="${wrist_rotor}" r="0.026" h="${arm_l45}" axis="z">
+        <origin xyz="0 0 ${arm_l45/2}" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+
+    <joint name="arm_joint4" type="revolute">
+      <parent link="arm_link3"/>
+      <child  link="arm_link4"/>
+      <origin xyz="0 0 ${arm_l34}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="${j4_lo}" upper="${j4_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ======================== J5  WRIST YAW ========================= -->
+    <link name="arm_link5">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link5.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="0.024" length="${arm_l56}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="shell_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${arm_l56/2}" rpy="0 0 0"/>
+        <geometry><cylinder radius="0.024" length="${arm_l56}"/></geometry>
+      </collision>
+      <xacro:cyl_inertia m="${arm_l5_mass}" rotor="${wrist_rotor}" r="0.024" h="${arm_l56}" axis="z">
+        <origin xyz="0 0 ${arm_l56/2}" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+
+    <joint name="arm_joint5" type="revolute">
+      <parent link="arm_link4"/>
+      <child  link="arm_link5"/>
+      <origin xyz="0 0 ${arm_l45}" rpy="0 0 0"/>
+      <axis xyz="0 0 1"/>
+      <limit lower="${j5_lo}" upper="${j5_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ===================== J6  ROLL + GRIPPER ======================= -->
+    <link name="arm_link6">
+      <visual>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/arm_link6.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.046 0.058 0.034"/>
+          </xacro:unless>
+        </geometry>
+        <material name="dark_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0.018" rpy="0 0 0"/>
+        <geometry><box size="0.046 0.058 0.034"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${arm_l6_mass}" rotor="${wrist_rotor}" x="0.046" y="0.058" z="0.034">
+        <origin xyz="0 0 0.018" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="arm_joint6" type="revolute">
+      <parent link="arm_link5"/>
+      <child  link="arm_link6"/>
+      <origin xyz="0 0 ${arm_l56}" rpy="0 0 0"/>
+      <axis xyz="1 0 0"/>
+      <limit lower="${j6_lo}" upper="${j6_hi}" effort="${arm_effort}" velocity="${arm_vel}"/>
+      <dynamics damping="${joint_damp}" friction="${joint_fric}"/>
+    </joint>
+
+    <!-- ============================= JAWS ============================= -->
+    <!-- Both jaws use the same part; the right one is mirrored by its joint
+         axis, so one commanded value opens and closes the pair. -->
+    <xacro:macro name="arm_jaw" params="side sy use_mesh">
+      <link name="arm_jaw_${side}">
+        <visual>
+          <geometry>
+            <xacro:if value="${use_mesh}">
+              <mesh filename="package://unitree_b2_description/meshes/visual/arm_finger.stl"/>
+            </xacro:if>
+            <xacro:unless value="${use_mesh}">
+              <box size="0.013 0.014 0.064"/>
+            </xacro:unless>
+          </geometry>
+          <material name="dark_grey"/>
+        </visual>
+        <collision>
+          <origin xyz="0 0 0.032" rpy="0 0 0"/>
+          <geometry><box size="0.013 0.014 0.064"/></geometry>
+        </collision>
+        <xacro:box_inertia m="${arm_jaw_mass}" x="0.013" y="0.014" z="0.064">
+          <origin xyz="0 0 0.032" rpy="0 0 0"/>
+        </xacro:box_inertia>
+      </link>
+
+      <joint name="arm_jaw_${side}_joint" type="prismatic">
+        <parent link="arm_link6"/>
+        <child  link="arm_jaw_${side}"/>
+        <origin xyz="0 ${sy*arm_fing_y} ${arm_l6f}" rpy="0 0 0"/>
+        <axis xyz="0 ${sy} 0"/>
+        <limit lower="${jaw_lo}" upper="${jaw_hi}" effort="${jaw_effort}" velocity="${jaw_vel}"/>
+        <dynamics damping="5.0" friction="0.2"/>
+      </joint>
+    </xacro:macro>
+
+    <xacro:arm_jaw side="left"  sy=" 1" use_mesh="${use_mesh}"/>
+    <xacro:arm_jaw side="right" sy="-1" use_mesh="${use_mesh}"/>
+
+    <!-- ===================== TOOL CENTRE POINT ======================== -->
+    <!-- Between the jaw pads, where a grasp actually happens: plan to this. -->
+    <link name="arm_tcp"/>
+    <joint name="arm_tcp_joint" type="fixed">
+      <parent link="arm_link6"/>
+      <child  link="arm_tcp"/>
+      <origin xyz="0 0 ${arm_l6f + 0.058}" rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

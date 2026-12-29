@@ -1,0 +1,322 @@
+<?xml version="1.0"?>
+<!--
+  sensors.xacro - the full sensor suite.
+
+  Every sensor gets TWO frames, the ROS convention:
+    *_link         : mechanical frame, X forward / Y left / Z up (matches the CAD)
+    *_optical_frame: optical frame,    Z forward / X right / Y down
+  Vision drivers publish in the optical frame; RViz and TF expect both.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- rpy that converts a mechanical frame into an optical frame -->
+  <xacro:property name="opt_rpy" value="${-PI/2} 0 ${-PI/2}"/>
+
+  <xacro:macro name="optical_frame" params="name parent">
+    <link name="${name}_optical_frame"/>
+    <joint name="${name}_optical_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child  link="${name}_optical_frame"/>
+      <origin xyz="0 0 0" rpy="${opt_rpy}"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="sensor_suite" params="use_mesh">
+
+    <!-- =================== SENSOR HEAD (nose housing) ================= -->
+    <link name="head">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/head.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="${head_l} ${head_w} ${head_h}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="dark_grey"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry><box size="${head_l} ${head_w} ${head_h}"/></geometry>
+      </collision>
+      <xacro:box_inertia m="${head_mass}" x="${head_l}" y="${head_w}" z="${head_h}">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+    <joint name="head_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="head"/>
+      <origin xyz="${head_x} 0 0" rpy="0 0 0"/>
+    </joint>
+
+    <!-- ============== FRONT RGB-D (STEREO DEPTH) CAMERA =============== -->
+    <link name="depth_camera_link">
+      <visual>
+        <origin xyz="0.009 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/depth_camera.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.018 0.125 0.028"/>
+          </xacro:unless>
+        </geometry>
+        <material name="black"/>
+      </visual>
+      <collision>
+        <origin xyz="0.009 0 0" rpy="0 0 0"/>
+        <geometry><box size="0.018 0.125 0.028"/></geometry>
+      </collision>
+      <xacro:box_inertia m="0.072" x="0.018" y="0.125" z="0.028">
+        <origin xyz="0.009 0 0" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+    <joint name="depth_camera_joint" type="fixed">
+      <parent link="head"/>
+      <child  link="depth_camera_link"/>
+      <origin xyz="${head_l/2} 0 ${dcam_z}" rpy="0 0 0"/>
+    </joint>
+    <xacro:optical_frame name="depth_camera" parent="depth_camera_link"/>
+
+    <!-- the two IR imagers (stereo baseline) and the colour imager -->
+    <link name="ir_left_link"/>
+    <joint name="ir_left_joint" type="fixed">
+      <parent link="depth_camera_link"/>
+      <child  link="ir_left_link"/>
+      <origin xyz="0.018 ${dcam_base} 0" rpy="0 0 0"/>
+    </joint>
+    <xacro:optical_frame name="ir_left" parent="ir_left_link"/>
+
+    <link name="ir_right_link"/>
+    <joint name="ir_right_joint" type="fixed">
+      <parent link="depth_camera_link"/>
+      <child  link="ir_right_link"/>
+      <origin xyz="0.018 ${-dcam_base} 0" rpy="0 0 0"/>
+    </joint>
+    <xacro:optical_frame name="ir_right" parent="ir_right_link"/>
+
+    <link name="rgb_camera_link"/>
+    <joint name="rgb_camera_joint" type="fixed">
+      <parent link="depth_camera_link"/>
+      <child  link="rgb_camera_link"/>
+      <origin xyz="0.018 0.004 0" rpy="0 0 0"/>
+    </joint>
+    <xacro:optical_frame name="rgb_camera" parent="rgb_camera_link"/>
+
+    <!-- ===================== FISHEYE / WIDE CAMERA ==================== -->
+    <link name="fisheye_camera_link">
+      <visual>
+        <origin xyz="0.008 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/fisheye_camera.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="0.016" length="0.016"/>
+          </xacro:unless>
+        </geometry>
+        <material name="lens_blue"/>
+      </visual>
+      <xacro:cyl_inertia m="0.025" r="0.016" h="0.016" axis="x">
+        <origin xyz="0.008 0 0" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+    <joint name="fisheye_camera_joint" type="fixed">
+      <parent link="head"/>
+      <child  link="fisheye_camera_link"/>
+      <origin xyz="${head_l/2} 0 ${fcam_z}" rpy="0 0 0"/>
+    </joint>
+    <xacro:optical_frame name="fisheye_camera" parent="fisheye_camera_link"/>
+
+    <!-- ============ DOWNWARD ToF / CHIN OBSTACLE SENSOR =============== -->
+    <link name="tof_link">
+      <visual>
+        <origin xyz="0 0 -0.006" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/tof_sensor.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.026 0.044 0.012"/>
+          </xacro:unless>
+        </geometry>
+        <material name="black"/>
+      </visual>
+      <xacro:box_inertia m="0.018" x="0.026" y="0.044" z="0.012">
+        <origin xyz="0 0 -0.006" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+    <joint name="tof_joint" type="fixed">
+      <parent link="head"/>
+      <child  link="tof_link"/>
+      <!-- pitched 45 deg down-forward, like the real chin sensor -->
+      <origin xyz="0.02 0 ${-head_h/2}" rpy="0 ${PI/4} 0"/>
+    </joint>
+    <xacro:optical_frame name="tof" parent="tof_link"/>
+
+    <!-- ================== ULTRASONIC RANGEFINDERS x3 ================== -->
+    <xacro:macro name="ultrasonic" params="name y yaw">
+      <link name="${name}_link">
+        <visual>
+          <origin xyz="0.005 0 0" rpy="0 0 0"/>
+          <geometry>
+            <xacro:if value="${use_mesh}">
+              <mesh filename="package://unitree_b2_description/meshes/visual/ultrasonic.stl"/>
+            </xacro:if>
+            <xacro:unless value="${use_mesh}">
+              <cylinder radius="0.009" length="0.01"/>
+            </xacro:unless>
+          </geometry>
+          <material name="metal"/>
+        </visual>
+        <xacro:cyl_inertia m="0.008" r="0.009" h="0.01" axis="x">
+          <origin xyz="0.005 0 0" rpy="0 0 0"/>
+        </xacro:cyl_inertia>
+      </link>
+      <joint name="${name}_joint" type="fixed">
+        <parent link="head"/>
+        <child  link="${name}_link"/>
+        <origin xyz="${head_l/2} ${y} ${us_z}" rpy="0 0 ${yaw}"/>
+      </joint>
+    </xacro:macro>
+
+    <xacro:ultrasonic name="ultrasonic_left"   y="${us_y}"  yaw="${ 25*PI/180}"/>
+    <xacro:ultrasonic name="ultrasonic_center" y="0"        yaw="0"/>
+    <xacro:ultrasonic name="ultrasonic_right"  y="${-us_y}" yaw="${-25*PI/180}"/>
+
+    <!-- ===================== SIDE + REAR CAMERAS ====================== -->
+    <xacro:macro name="body_camera" params="name x y z yaw mesh">
+      <link name="${name}_link">
+        <visual>
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+          <geometry>
+            <xacro:if value="${use_mesh}">
+              <mesh filename="package://unitree_b2_description/meshes/visual/${mesh}.stl"/>
+            </xacro:if>
+            <xacro:unless value="${use_mesh}">
+              <box size="0.034 0.02 0.026"/>
+            </xacro:unless>
+          </geometry>
+          <material name="black"/>
+        </visual>
+        <xacro:box_inertia m="0.03" x="0.034" y="0.02" z="0.026">
+          <origin xyz="0 0 0" rpy="0 0 0"/>
+        </xacro:box_inertia>
+      </link>
+      <joint name="${name}_joint" type="fixed">
+        <parent link="base_link"/>
+        <child  link="${name}_link"/>
+        <origin xyz="${x} ${y} ${z}" rpy="0 0 ${yaw}"/>
+      </joint>
+      <xacro:optical_frame name="${name}" parent="${name}_link"/>
+    </xacro:macro>
+
+    <xacro:body_camera name="left_camera"  x="${scam_x}" y="${scam_y}"  z="${scam_z}" yaw="${ PI/2}" mesh="side_camera"/>
+    <xacro:body_camera name="right_camera" x="${scam_x}" y="${-scam_y}" z="${scam_z}" yaw="${-PI/2}" mesh="side_camera"/>
+    <xacro:body_camera name="rear_camera"  x="${rcam_x}" y="0"          z="${rcam_z}" yaw="${PI}"    mesh="rear_camera"/>
+
+    <!-- ============================ LiDAR ============================= -->
+    <link name="lidar_bracket">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/lidar_bracket.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.14 0.13 ${lbrk_pz+lbrk_t}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="metal"/>
+      </visual>
+      <!-- No collision, for the same reason as the LiDAR housing below it:
+           this box surrounds the optical centre, and its half-diagonal of
+           0.0955 m is exactly the radius the rays were coming back at. -->
+      <xacro:box_inertia m="${lbrk_mass}" x="0.14" y="0.13" z="${lbrk_pz+lbrk_t}">
+        <origin xyz="0 0 ${(lbrk_pz+lbrk_t)/2}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+    <joint name="lidar_bracket_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="lidar_bracket"/>
+      <origin xyz="${lidar_x} 0 ${lbrk_z}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- lidar_base = bottom mounting face; lidar_link = OPTICAL CENTRE -->
+    <link name="lidar_base">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/lidar.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <cylinder radius="${lidar_r}" length="${lidar_h}"/>
+          </xacro:unless>
+        </geometry>
+        <material name="dark_grey"/>
+      </visual>
+      <!-- NO COLLISION, deliberately, and this is not an oversight.
+
+           lidar_link - the optical centre the ray sensor fires from - sits at
+           z = 0.045, inside this housing: a cylinder of radius 0.052 spanning
+           z = 0 to 0.078. A Gazebo ray sensor sees its own model's collisions,
+           so every one of the 57600 rays terminated on the housing and the
+           bracket. The cloud came out full of points, 57600 of them, at radii
+           of 0.02 to 0.09 m - the bracket box's half-diagonal is 0.0955 - so
+           every published scan was the inside of its own case.
+
+           Nothing reports this. The topic is alive at the right rate with the
+           right point count, TF is correct, /scan publishes, SLAM runs and
+           publishes an empty map, Nav2 comes up with all servers active and
+           then simply never moves the robot, because every costmap is empty
+           and every plan is blocked. The only symptom is a robot that will
+           not navigate.
+
+           The inertia stays: the sensor still has mass. What it loses is the
+           ability to be bumped into, which costs nothing here. -->
+      <xacro:cyl_inertia m="${lidar_mass}" r="${lidar_r}" h="${lidar_h}" axis="z">
+        <origin xyz="0 0 ${lidar_h/2}" rpy="0 0 0"/>
+      </xacro:cyl_inertia>
+    </link>
+    <joint name="lidar_base_joint" type="fixed">
+      <parent link="lidar_bracket"/>
+      <child  link="lidar_base"/>
+      <origin xyz="0 0 ${lidar_drop}" rpy="0 0 0"/>
+    </joint>
+
+    <link name="lidar_link"/>
+    <joint name="lidar_joint" type="fixed">
+      <parent link="lidar_base"/>
+      <child  link="lidar_link"/>
+      <origin xyz="0 0 0.045" rpy="0 0 0"/>
+    </joint>
+
+    <!-- ============================= IMU ============================== -->
+    <link name="imu_link">
+      <visual>
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+        <geometry>
+          <xacro:if value="${use_mesh}">
+            <mesh filename="package://unitree_b2_description/meshes/visual/imu.stl"/>
+          </xacro:if>
+          <xacro:unless value="${use_mesh}">
+            <box size="0.038 0.03 0.006"/>
+          </xacro:unless>
+        </geometry>
+        <material name="pcb_green"/>
+      </visual>
+      <xacro:box_inertia m="0.012" x="0.038" y="0.03" z="0.006">
+        <origin xyz="0 0 0" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+    <joint name="imu_joint" type="fixed">
+      <parent link="base_link"/>
+      <child  link="imu_link"/>
+      <origin xyz="${imu_x} ${imu_y} ${imu_z}" rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+</robot>

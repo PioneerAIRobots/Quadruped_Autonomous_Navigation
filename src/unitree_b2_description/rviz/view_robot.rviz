@@ -1,0 +1,75 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /RobotModel1
+      Splitter Ratio: 0.5
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: base_footprint
+    Frame Rate: 30
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 20
+      Color: 160; 160; 164
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Enabled: true
+      Description Topic:
+        Value: /robot_description
+      Alpha: 1
+      Visual Enabled: true
+      Collision Enabled: false
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Marker Scale: 0.2
+      Show Axes: true
+      Show Names: false
+    - Class: rviz_default_plugins/PointCloud2
+      Name: LiDAR
+      Enabled: true
+      Topic:
+        Value: /lidar/points
+        Depth: 5
+        Reliability Policy: Best Effort
+      Size (m): 0.015
+      Style: Flat Squares
+      Color Transformer: AxisColor
+    - Class: rviz_default_plugins/Image
+      Name: FrontColor
+      Enabled: false
+      Topic:
+        Value: /camera/front/image_raw
+        Reliability Policy: Best Effort
+    # An IMU display is NOT part of rviz_default_plugins - it ships in the
+    # separate rviz_imu_plugin package. Listing it here made RViz log a
+    # plugin-load error on every start. Watch the IMU on a plot or with
+    #   ros2 topic echo /imu/data
+    # instead, or install ros-humble-rviz-imu-plugin and add it back.
+  Tools:
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Name: Current View
+      Distance: 2.5
+      Pitch: 0.35
+      Yaw: 0.9
+      Focal Point:
+        X: 0
+        Y: 0
+        Z: 0.35
+Window Geometry:
+  Height: 900
+  Width: 1500
+  Displays:
+    collapsed: false

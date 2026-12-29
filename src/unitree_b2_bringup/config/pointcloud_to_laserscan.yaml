@@ -1,0 +1,59 @@
+# Flattens the 32-ring LiDAR into the single /scan ring Nav2 and slam_toolbox
+# want.
+#
+# The robot's real sensor is a 57600-point spinning LiDAR on the chin, 0.12 m
+# BELOW base_link and 0.39 m forward of it. SLAM and the costmaps work in 2D,
+# so one horizontal slice is taken out of the cloud and everything else is
+# discarded. The full cloud stays on /lidar/points for anything that wants it.
+pointcloud_to_laserscan:
+  ros__parameters:
+    # Heights are measured in this frame, so they are heights above the
+    # GROUND, not above the sensor. That is what makes the numbers below
+    # readable.
+    target_frame: base_footprint
+    transform_tolerance: 0.05
+
+    # The slice, and the lower bound is the important number.
+    #
+    # It has to clear the floor, or SLAM maps the ground in front of the robot
+    # as a wall. It also has to clear THE ROBOT'S OWN LEGS, which is the part
+    # that is easy to miss: this LiDAR is on the chin, 0.34 m above the ground
+    # and 0.39 m ahead of base_link, so the robot's own legs and belly are
+    # inside its field of view. The hips are at 0.43 m, so leg returns land
+    # between 0.13 and 0.43 m, and a band starting at 0.15 swallows all of
+    # them. That put a ring of phantom obstacles around the robot, sitting on
+    # its own footprint, and Nav2 behaved exactly as it should when the robot
+    # is inside an obstacle: every plan failed with "failed to create plan
+    # with tolerance 0.30", and the recoveries failed too, with "Collision
+    # Ahead - Exiting Spin". The robot spun on the spot and went nowhere.
+    #
+    # Starting at 0.45 m excludes the legs by HEIGHT rather than by range,
+    # which matters: a range filter would also throw away genuine returns
+    # from nearby walls, and worse, the costmap would then raytrace through
+    # them and clear real obstacles.
+    #
+    # Everything in office.world is tall enough to stay visible: walls and
+    # partitions 1.0 m, pillars 1.2 m, crates 0.6 to 0.8 m. The one thing
+    # that is NOT is step_obstacle, 0.1 m high. low_obstacles.py marks that
+    # from the full cloud, in a costmap layer of its own.
+    min_height: 0.45
+    max_height: 1.20
+
+    angle_min: -3.14159
+    angle_max: 3.14159
+    angle_increment: 0.0087266      # 0.5 deg - 720 bins, plenty for a 2D map
+    scan_time: 0.5                  # the LiDAR runs at ~2 Hz
+    range_min: 0.55                 # see below
+    range_max: 40.0
+
+    # range_min is NOT a sensor limit, it is a self-filter. The LiDAR sits on
+    # the chin, which puts the robot's own body and front legs inside its view;
+    # without this the robot maps itself as an obstacle ring, parks an
+    # inflation bubble on its own footprint, and Nav2 then refuses to plan out
+    # of it. 0.55 m clears the body and the front feet at full stride.
+    use_inf: true
+    inf_epsilon: 1.0
+
+    # One thread is enough at 2 Hz, and it keeps CPU for Gazebo, which is the
+    # real bottleneck here (real-time factor is about 0.2).
+    concurrency_level: 1

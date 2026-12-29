@@ -1,0 +1,158 @@
+<?xml version="1.0"?>
+<!--
+  ros2_control.xacro - hardware interface for all 12 actuated joints.
+
+  sim_mode:
+    gazebo -> gazebo_ros2_control/GazeboSystem      (Gazebo Classic)
+    mock   -> mock_components/GenericSystem         (no simulator, for testing)
+    real   -> unitree_b2_hardware/UnitreeB2System   (your own driver plugin)
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- A leg joint offers exactly ONE command interface: the one the active
+       controller is going to claim.
+
+       It used to offer all three - effort, position, velocity - on the
+       reasonable theory that declaring a capability costs nothing until
+       something claims it. The explanation below is a HYPOTHESIS: the crash
+       was seen once, earlier runs with all three interfaces activated fine,
+       and it has not come back since the change.
+       The plugin builds a position PID for every joint that declares a
+       position interface (controllers.yaml configures them, and it logs
+       "Setting kp = 5000" twelve times doing it), and then has to switch that
+       joint to effort when an effort controller claims it. That switch is
+       where it comes apart: the controller reports "configure successful" and
+       gzserver dies on the next line with
+
+           terminate called after throwing an instance of 'std::runtime_error'
+             what(): Error in state! Internal state_handle is NULL.
+
+       The whole simulator goes, so the symptom is not "the effort controller
+       failed" - it is the spawner timing out against a controller manager
+       that no longer exists, three "Failed getting a result from calling
+       /controller_manager/configure_controller" warnings, and a robot that
+       never stands. Nothing in that points at the URDF.
+
+       So legs_iface decides, and gazebo.launch.py sets it from
+       legs_controller. One interface, no mode switch, no PID built for an
+       interface nobody will use. -->
+  <xacro:macro name="b2_joint_iface" params="name init">
+    <joint name="${name}">
+      <xacro:if value="${legs_iface == 'effort'}">
+        <command_interface name="effort">
+          <param name="min">-320.0</param>
+          <param name="max"> 320.0</param>
+        </command_interface>
+      </xacro:if>
+      <xacro:unless value="${legs_iface == 'effort'}">
+        <command_interface name="position"/>
+        <command_interface name="velocity"/>
+      </xacro:unless>
+      <state_interface name="position">
+        <param name="initial_value">${init}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+  </xacro:macro>
+
+  <!-- the arm's actuators are far smaller than the leg's, so they get their
+       own effort band rather than the legs' +/-320 Nm -->
+  <xacro:macro name="arm_joint_iface" params="name init emax">
+    <joint name="${name}">
+      <command_interface name="effort">
+        <param name="min">${-emax}</param>
+        <param name="max">${emax}</param>
+      </command_interface>
+      <command_interface name="position"/>
+      <command_interface name="velocity"/>
+      <state_interface name="position">
+        <param name="initial_value">${init}</param>
+      </state_interface>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+  </xacro:macro>
+
+  <xacro:macro name="b2_ros2_control" params="sim_mode:=gazebo use_arm:=true">
+    <ros2_control name="UnitreeB2System" type="system">
+
+      <hardware>
+        <xacro:if value="${sim_mode == 'gazebo'}">
+          <plugin>gazebo_ros2_control/GazeboSystem</plugin>
+        </xacro:if>
+        <xacro:if value="${sim_mode == 'mock'}">
+          <plugin>mock_components/GenericSystem</plugin>
+          <param name="mock_sensor_commands">false</param>
+          <param name="state_following_offset">0.0</param>
+        </xacro:if>
+        <xacro:if value="${sim_mode == 'real'}">
+          <plugin>unitree_b2_hardware/UnitreeB2System</plugin>
+          <param name="network_interface">eth0</param>
+          <param name="control_level">low</param>
+        </xacro:if>
+      </hardware>
+
+      <xacro:b2_joint_iface name="FL_hip_joint"   init="${stand_roll}"/>
+      <xacro:b2_joint_iface name="FL_thigh_joint" init="${stand_pitch}"/>
+      <xacro:b2_joint_iface name="FL_calf_joint"  init="${stand_knee}"/>
+
+      <xacro:b2_joint_iface name="FR_hip_joint"   init="${stand_roll}"/>
+      <xacro:b2_joint_iface name="FR_thigh_joint" init="${stand_pitch}"/>
+      <xacro:b2_joint_iface name="FR_calf_joint"  init="${stand_knee}"/>
+
+      <xacro:b2_joint_iface name="RL_hip_joint"   init="${stand_roll}"/>
+      <xacro:b2_joint_iface name="RL_thigh_joint" init="${stand_pitch}"/>
+      <xacro:b2_joint_iface name="RL_calf_joint"  init="${stand_knee}"/>
+
+      <xacro:b2_joint_iface name="RR_hip_joint"   init="${stand_roll}"/>
+      <xacro:b2_joint_iface name="RR_thigh_joint" init="${stand_pitch}"/>
+      <xacro:b2_joint_iface name="RR_calf_joint"  init="${stand_knee}"/>
+
+      <xacro:if value="${use_arm}">
+        <xacro:arm_joint_iface name="arm_joint1" init="${home_j1}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_joint2" init="${home_j2}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_joint3" init="${home_j3}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_joint4" init="${home_j4}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_joint5" init="${home_j5}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_joint6" init="${home_j6}" emax="${arm_effort}"/>
+        <xacro:arm_joint_iface name="arm_jaw_left_joint"  init="${home_jaw}" emax="${jaw_effort}"/>
+        <xacro:arm_joint_iface name="arm_jaw_right_joint" init="${home_jaw}" emax="${jaw_effort}"/>
+      </xacro:if>
+
+      <!-- IMU exposed as a ros2_control sensor so controllers can read it -->
+      <sensor name="trunk_imu">
+        <state_interface name="orientation.x"/>
+        <state_interface name="orientation.y"/>
+        <state_interface name="orientation.z"/>
+        <state_interface name="orientation.w"/>
+        <state_interface name="angular_velocity.x"/>
+        <state_interface name="angular_velocity.y"/>
+        <state_interface name="angular_velocity.z"/>
+        <state_interface name="linear_acceleration.x"/>
+        <state_interface name="linear_acceleration.y"/>
+        <state_interface name="linear_acceleration.z"/>
+        <param name="frame_id">imu_link</param>
+      </sensor>
+
+      <!-- foot force sensors -->
+      <sensor name="FL_foot_force"><state_interface name="force.z"/><param name="frame_id">FL_foot</param></sensor>
+      <sensor name="FR_foot_force"><state_interface name="force.z"/><param name="frame_id">FR_foot</param></sensor>
+      <sensor name="RL_foot_force"><state_interface name="force.z"/><param name="frame_id">RL_foot</param></sensor>
+      <sensor name="RR_foot_force"><state_interface name="force.z"/><param name="frame_id">RR_foot</param></sensor>
+
+    </ros2_control>
+
+    <!-- Gazebo side of ros2_control -->
+    <xacro:if value="${sim_mode == 'gazebo'}">
+      <gazebo>
+        <plugin filename="libgazebo_ros2_control.so" name="gazebo_ros2_control">
+          <robot_param>robot_description</robot_param>
+          <robot_param_node>robot_state_publisher</robot_param_node>
+          <parameters>$(find unitree_b2_bringup)/config/controllers.yaml</parameters>
+        </plugin>
+      </gazebo>
+    </xacro:if>
+
+  </xacro:macro>
+</robot>

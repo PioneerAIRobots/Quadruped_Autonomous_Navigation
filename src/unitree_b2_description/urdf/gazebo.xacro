@@ -1,0 +1,307 @@
+<?xml version="1.0"?>
+<!--
+  gazebo.xacro - Gazebo Classic (gazebo_ros_pkgs, ROS 2 Humble) sensor plugins
+  and surface properties.
+
+  Topics published:
+    /lidar/points                 sensor_msgs/PointCloud2   (32-beam 3D LiDAR)
+    /lidar/scan                   sensor_msgs/LaserScan     (flattened ring)
+    /camera/color/image_raw       sensor_msgs/Image
+    /camera/depth/image_raw       sensor_msgs/Image
+    /camera/depth/points          sensor_msgs/PointCloud2
+    /fisheye/image_raw            sensor_msgs/Image
+    /left_camera/image_raw        sensor_msgs/Image
+    /right_camera/image_raw       sensor_msgs/Image
+    /rear_camera/image_raw        sensor_msgs/Image
+    /ultrasonic_{left,center,right}  sensor_msgs/Range
+    /tof/range                    sensor_msgs/Range
+    /imu/data                     sensor_msgs/Imu
+    /foot_contacts/{FL,FR,RL,RR}  gazebo_msgs/ContactsState
+
+  For Gazebo Sim (Ignition/gz) instead, swap the plugin filenames for
+  gz-sim-sensors and use ros_gz_bridge - the <sensor> blocks stay the same.
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:macro name="b2_gazebo">
+
+    <!-- ===================== MATERIALS AND FRICTION ==================== -->
+    <gazebo reference="base_link">
+      <material>Gazebo/Grey</material>
+      <selfCollide>false</selfCollide>
+    </gazebo>
+    <gazebo reference="head"><material>Gazebo/DarkGrey</material></gazebo>
+    <gazebo reference="deck_cover"><material>Gazebo/Grey</material></gazebo>
+    <gazebo reference="battery"><material>Gazebo/DarkGrey</material></gazebo>
+      <gazebo reference="lidar_base"><material>Gazebo/DarkGrey</material></gazebo>
+    <gazebo reference="lidar_bracket"><material>Gazebo/Grey</material></gazebo>
+
+    <!-- Rubber pads: the gripper holds by friction alone, so give it flat sides
+         to hold. A round can does not slide, but flat jaws touch it along a
+         line only, and it slowly turns between them while the robot walks. -->
+    <xacro:macro name="jaw_gazebo" params="side">
+      <gazebo reference="arm_jaw_${side}">
+        <mu1>1.5</mu1>
+        <mu2>1.5</mu2>
+        <kp>100000.0</kp>
+        <kd>50.0</kd>
+        <minDepth>0.0005</minDepth>
+        <maxVel>0.1</maxVel>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:macro name="leg_gazebo" params="prefix">
+      <gazebo reference="${prefix}_hip">   <material>Gazebo/Grey</material></gazebo>
+      <gazebo reference="${prefix}_thigh"> <material>Gazebo/Grey</material><selfCollide>true</selfCollide></gazebo>
+      <gazebo reference="${prefix}_calf">  <material>Gazebo/DarkGrey</material><selfCollide>true</selfCollide></gazebo>
+      <gazebo reference="${prefix}_foot">
+        <material>Gazebo/Black</material>
+        <mu1>0.9</mu1>
+        <mu2>0.9</mu2>
+        <kp>1000000.0</kp>
+        <kd>100.0</kd>
+        <minDepth>0.001</minDepth>
+        <maxVel>0.0</maxVel>
+        <selfCollide>true</selfCollide>
+        <sensor name="${prefix}_foot_contact" type="contact">
+          <always_on>true</always_on>
+          <update_rate>100</update_rate>
+          <contact><collision>${prefix}_calf_fixed_joint_lump__${prefix}_foot_collision_1</collision></contact>
+          <plugin name="${prefix}_foot_bumper" filename="libgazebo_ros_bumper.so">
+            <ros><namespace>/foot_contacts</namespace>
+                 <remapping>bumper_states:=${prefix}</remapping></ros>
+            <frame_name>${prefix}_foot</frame_name>
+          </plugin>
+        </sensor>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:leg_gazebo prefix="FL"/>
+    <xacro:leg_gazebo prefix="FR"/>
+    <xacro:leg_gazebo prefix="RL"/>
+    <xacro:leg_gazebo prefix="RR"/>
+    <xacro:if value="$(arg use_arm)">
+      <xacro:jaw_gazebo side="left"/>
+      <xacro:jaw_gazebo side="right"/>
+    </xacro:if>
+
+    <!-- =============================== IMU ============================ -->
+    <gazebo reference="imu_link">
+      <gravity>true</gravity>
+      <sensor name="trunk_imu" type="imu">
+        <always_on>true</always_on>
+        <update_rate>100</update_rate>
+        <visualize>false</visualize>
+        <imu>
+          <angular_velocity>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>2e-4</stddev></noise></z>
+          </angular_velocity>
+          <linear_acceleration>
+            <x><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></x>
+            <y><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></y>
+            <z><noise type="gaussian"><mean>0.0</mean><stddev>1.7e-2</stddev></noise></z>
+          </linear_acceleration>
+        </imu>
+        <plugin name="imu_plugin" filename="libgazebo_ros_imu_sensor.so">
+          <ros><namespace>/</namespace><remapping>~/out:=imu/data</remapping></ros>
+          <initial_orientation_as_reference>false</initial_orientation_as_reference>
+          <frame_name>imu_link</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+
+    <!-- ============== 3D LiDAR  (Hesai PandarXT-32 class) ============= -->
+    <gazebo reference="lidar_link">
+      <!-- gpu_ray, NOT ray, and this is the single biggest performance setting
+         in the whole model.
+
+         A "ray" sensor casts every beam on the CPU, inside the physics loop.
+         At 1800 x 32 beams and 10 Hz that is 576,000 ray casts per second,
+         which dwarfed everything else Gazebo was doing and held the real-time
+         factor down around 0.2 - a simulation running at a fifth of wall
+         clock, where a 2 m walk takes four minutes to watch.
+
+         "gpu_ray" casts the same beams on the graphics card. It needs a
+         render context in gzserver, which this setup already has - the
+         cameras work, and they need the same thing - and the published
+         message is identical, so nothing downstream changes.
+
+         Note that the GPU never helped the OTHER half of the cost: ODE's
+         constraint solver is CPU-only and no graphics setting touches it.
+         That is why the solver iterations and the sensor rates below were
+         cut as well. -->
+    <sensor name="pandar_xt32" type="gpu_ray">
+        <pose>0 0 0 0 0 0</pose>
+        <always_on>true</always_on>
+        <visualize>false</visualize>
+        <update_rate>5</update_rate>
+        <ray>
+          <scan>
+            <horizontal>
+              <samples>900</samples>
+              <resolution>1</resolution>
+              <min_angle>${-PI}</min_angle>
+              <max_angle>${PI}</max_angle>
+            </horizontal>
+            <vertical>
+              <samples>32</samples>
+              <resolution>1</resolution>
+              <min_angle>${-16*PI/180}</min_angle>
+              <max_angle>${ 15*PI/180}</max_angle>
+            </vertical>
+          </scan>
+          <range>
+            <min>0.05</min>
+            <max>120.0</max>
+            <resolution>0.003</resolution>
+          </range>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.01</stddev></noise>
+        </ray>
+        <plugin name="lidar_plugin" filename="libgazebo_ros_ray_sensor.so">
+          <ros><namespace>/lidar</namespace><remapping>~/out:=points</remapping></ros>
+          <output_type>sensor_msgs/PointCloud2</output_type>
+          <frame_name>lidar_link</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+
+    <!-- ================= FRONT RGB-D (DEPTH) CAMERA =================== -->
+    <gazebo reference="depth_camera_link">
+      <sensor name="front_depth_camera" type="depth">
+        <always_on>true</always_on>
+        <update_rate>10</update_rate>
+        <visualize>false</visualize>
+        <camera name="front">
+          <horizontal_fov>1.5009</horizontal_fov>   <!-- 86 deg -->
+          <image><width>848</width><height>480</height><format>R8G8B8</format></image>
+          <clip><near>0.1</near><far>10.0</far></clip>
+          <noise><type>gaussian</type><mean>0.0</mean><stddev>0.007</stddev></noise>
+        </camera>
+        <plugin name="front_depth_plugin" filename="libgazebo_ros_camera.so">
+          <ros><namespace>/camera</namespace></ros>
+          <camera_name>front</camera_name>
+          <frame_name>depth_camera_optical_frame</frame_name>
+          <hack_baseline>0.05</hack_baseline>
+          <min_depth>0.1</min_depth>
+          <max_depth>10.0</max_depth>
+        </plugin>
+      </sensor>
+    </gazebo>
+
+    <!-- ======================= FISHEYE CAMERA ========================= -->
+    <gazebo reference="fisheye_camera_link">
+      <sensor name="fisheye" type="camera">
+        <always_on>true</always_on>
+        <update_rate>10</update_rate>
+        <camera name="fisheye">
+          <horizontal_fov>2.6</horizontal_fov>      <!-- ~150 deg -->
+          <image><width>800</width><height>800</height><format>R8G8B8</format></image>
+          <clip><near>0.05</near><far>30.0</far></clip>
+          <distortion>
+            <k1>-0.28</k1><k2>0.07</k2><k3>0.0</k3><p1>0.0</p1><p2>0.0</p2>
+            <center>0.5 0.5</center>
+          </distortion>
+        </camera>
+        <plugin name="fisheye_plugin" filename="libgazebo_ros_camera.so">
+          <ros><namespace>/fisheye</namespace></ros>
+          <camera_name>fisheye</camera_name>
+          <frame_name>fisheye_camera_optical_frame</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+
+    <!-- ================== SIDE AND REAR BODY CAMERAS ================== -->
+    <xacro:macro name="body_cam_gz" params="link ns">
+      <gazebo reference="${link}">
+        <sensor name="${ns}" type="camera">
+          <always_on>true</always_on>
+          <update_rate>10</update_rate>
+          <camera name="${ns}">
+            <horizontal_fov>2.09</horizontal_fov>   <!-- 120 deg -->
+            <image><width>640</width><height>480</height><format>R8G8B8</format></image>
+            <clip><near>0.05</near><far>25.0</far></clip>
+          </camera>
+          <plugin name="${ns}_plugin" filename="libgazebo_ros_camera.so">
+            <ros><namespace>/${ns}</namespace></ros>
+            <camera_name>${ns}</camera_name>
+            <frame_name>${ns}_optical_frame</frame_name>
+          </plugin>
+        </sensor>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:body_cam_gz link="left_camera_link"  ns="left_camera"/>
+    <xacro:body_cam_gz link="right_camera_link" ns="right_camera"/>
+    <xacro:body_cam_gz link="rear_camera_link"  ns="rear_camera"/>
+
+    <!-- ===================== ULTRASONIC RANGEFINDERS ================== -->
+    <xacro:macro name="us_gz" params="link ns">
+      <gazebo reference="${link}">
+        <sensor name="${ns}" type="ray">
+          <always_on>true</always_on>
+          <update_rate>20</update_rate>
+          <visualize>false</visualize>
+          <ray>
+            <scan>
+              <horizontal><samples>5</samples><resolution>1</resolution>
+                <min_angle>${-15*PI/180}</min_angle><max_angle>${15*PI/180}</max_angle></horizontal>
+              <vertical><samples>5</samples><resolution>1</resolution>
+                <min_angle>${-15*PI/180}</min_angle><max_angle>${15*PI/180}</max_angle></vertical>
+            </scan>
+            <range><min>0.02</min><max>4.0</max><resolution>0.01</resolution></range>
+            <noise><type>gaussian</type><mean>0.0</mean><stddev>0.005</stddev></noise>
+          </ray>
+          <plugin name="${ns}_plugin" filename="libgazebo_ros_ray_sensor.so">
+            <ros><namespace>/</namespace><remapping>~/out:=${ns}</remapping></ros>
+            <output_type>sensor_msgs/Range</output_type>
+            <radiation_type>ultrasound</radiation_type>
+            <frame_name>${link}</frame_name>
+          </plugin>
+        </sensor>
+      </gazebo>
+    </xacro:macro>
+
+    <xacro:us_gz link="ultrasonic_left_link"   ns="ultrasonic_left"/>
+    <xacro:us_gz link="ultrasonic_center_link" ns="ultrasonic_center"/>
+    <xacro:us_gz link="ultrasonic_right_link"  ns="ultrasonic_right"/>
+
+    <!-- ===================== CHIN ToF RANGEFINDER ===================== -->
+    <gazebo reference="tof_link">
+      <sensor name="chin_tof" type="ray">
+        <always_on>true</always_on>
+        <update_rate>50</update_rate>
+        <ray>
+          <scan>
+            <horizontal><samples>3</samples><resolution>1</resolution>
+              <min_angle>-0.05</min_angle><max_angle>0.05</max_angle></horizontal>
+          </scan>
+          <range><min>0.01</min><max>2.0</max><resolution>0.002</resolution></range>
+        </ray>
+        <plugin name="tof_plugin" filename="libgazebo_ros_ray_sensor.so">
+          <ros><namespace>/tof</namespace><remapping>~/out:=range</remapping></ros>
+          <output_type>sensor_msgs/Range</output_type>
+          <radiation_type>infrared</radiation_type>
+          <frame_name>tof_link</frame_name>
+        </plugin>
+      </sensor>
+    </gazebo>
+
+    <!-- =================== GROUND TRUTH ODOMETRY ====================== -->
+    <gazebo>
+      <plugin name="p3d_base" filename="libgazebo_ros_p3d.so">
+        <ros><namespace>/</namespace><remapping>odom:=ground_truth/odom</remapping></ros>
+        <!-- base_footprint, NOT base_link. Gazebo lumps links joined by
+             fixed joints into the first one, so base_link is absorbed into
+             the root and ceases to exist as a body: asking for it gives
+             "body_name: base_link does not exist" and no odometry at all. -->
+        <body_name>base_footprint</body_name>
+        <frame_name>world</frame_name>
+        <update_rate>100</update_rate>
+        <gaussian_noise>0.0</gaussian_noise>
+      </plugin>
+    </gazebo>
+
+  </xacro:macro>
+</robot>

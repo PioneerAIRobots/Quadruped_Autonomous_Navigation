@@ -1,0 +1,239 @@
+<?xml version="1.0"?>
+<!--
+  const.xacro - single source of truth for the robot's numbers.
+  These values are IDENTICAL to A_Config.bas in the SolidWorks macro suite.
+  If you change a dimension in the CAD, change it here too (same name).
+-->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- ============================ TRUNK ============================ -->
+  <xacro:property name="trunk_l"      value="0.70"/>
+  <xacro:property name="trunk_w"      value="0.24"/>
+  <xacro:property name="trunk_h"      value="0.145"/>
+  <xacro:property name="trunk_mass"   value="29.5"/>
+
+  <xacro:property name="deck_h"       value="0.045"/>
+  <xacro:property name="deck_top"     value="${trunk_h/2 + deck_h}"/>
+
+  <!-- ============================= LEGS ============================ -->
+  <xacro:property name="hip_x"        value="0.3455"/>   <!-- base -> hip_roll -->
+  <xacro:property name="hip_y"        value="0.072"/>
+  <xacro:property name="abad_y"       value="0.11"/>     <!-- hip_roll -> hip_pitch -->
+  <xacro:property name="thigh_l"      value="0.35"/>     <!-- hip_pitch -> knee -->
+  <xacro:property name="calf_l"       value="0.35"/>     <!-- knee -> foot -->
+  <xacro:property name="foot_r"       value="0.04"/>
+
+  <xacro:property name="hip_mass"     value="2.1"/>
+  <xacro:property name="thigh_mass"   value="4.3"/>
+  <xacro:property name="calf_mass"    value="1.25"/>
+  <xacro:property name="foot_mass"    value="0.12"/>
+
+  <!-- collision primitives -->
+  <xacro:property name="hip_r"        value="0.056"/>
+  <xacro:property name="hip_len"      value="0.115"/>
+  <xacro:property name="thigh_w"      value="0.082"/>
+  <xacro:property name="thigh_t"      value="0.048"/>
+  <xacro:property name="calf_w"       value="0.040"/>
+  <xacro:property name="calf_t"       value="0.030"/>
+
+  <!-- joint limits [rad], effort [N.m], velocity [rad/s] -->
+  <xacro:property name="roll_lo"      value="-0.87"/>
+  <xacro:property name="roll_hi"      value="0.87"/>
+  <xacro:property name="pitch_lo"     value="-2.60"/>
+  <xacro:property name="pitch_hi"     value="1.00"/>
+  <xacro:property name="knee_lo"      value="-2.72"/>
+  <xacro:property name="knee_hi"      value="-0.60"/>
+
+  <xacro:property name="hip_effort"   value="200.0"/>
+  <xacro:property name="hip_vel"      value="23.0"/>
+  <xacro:property name="knee_effort"  value="320.0"/>
+  <xacro:property name="knee_vel"     value="14.0"/>
+  <xacro:property name="joint_damp"   value="0.02"/>
+  <xacro:property name="joint_fric"   value="0.35"/>
+
+  <!-- Leg joint friction, and it is doing a real job, not decoration.
+
+       There is an unavoidable window between Gazebo inserting the model and
+       the controller spawners activating - about 1.5 s each, and they cannot
+       run in parallel without racing on switch_controller. For that window
+       all twelve leg joints are free, and 65 kg of robot stands on them.
+
+       What matters is not that it sags but HOW. Sagging straight down leaves
+       it belly-low with the legs folded, and the gait can push it back up.
+       Splaying sideways puts it on its side, and nothing recovers from that.
+       Which one happens is decided at the hip ROLL axis, so that is where
+       the friction goes: a leg bearing ~160 N at a 0.11 m lateral offset
+       applies ~18 Nm about its roll axis, and 32 Nm of friction simply
+       refuses it. The robot then sinks instead of toppling.
+
+       This costs the controller very little. Roll hardly moves during the
+       gait - only the body sway uses it - and at kp 5000 even 32 Nm of
+       friction is 0.006 rad of steady-state error. It is also honest for a
+       high-ratio gearbox, which really does have tens of Nm of reflected
+       friction at the output.
+
+       Thigh and calf are left comparatively free. They need to swing, and
+       friction there is paid on every step of every stride. -->
+  <xacro:property name="roll_damp"    value="4.0"/>
+  <xacro:property name="roll_fric"    value="32.0"/>
+  <xacro:property name="leg_damp"     value="1.0"/>
+  <xacro:property name="leg_fric"     value="6.0"/>
+
+  <!-- nominal standing pose -->
+  <xacro:property name="stand_roll"   value="0.0"/>
+  <xacro:property name="stand_pitch"  value="0.78"/>
+  <xacro:property name="stand_knee"   value="-1.56"/>
+
+  <!-- Folded pose. Kept for a sit/rest command - it is NOT the start pose.
+       Starting folded was tried, to protect the seconds between spawn and
+       controller activation when the joints are limp. It cannot be spawned
+       into: folded, the KNEE hangs about 0.195 m below base_link, lower
+       than the feet do, so any spawn height that puts the feet near the
+       ground buries the knees in it. Gazebo answers interpenetration with
+       a very large separating impulse and the robot leaves the world at
+       something like 40 m/s. The standing pose has the feet as its lowest
+       point and spawns cleanly; the limp window is handled by activating
+       the leg controller FIRST instead.
+
+       These MUST stay inside pitch_lo/pitch_hi and knee_lo/knee_hi above.
+       fold_pitch was briefly 1.40, past the 1.00 limit: the physics joint
+       clamped at 1.00 while the controller went on commanding 1.40, so the
+       leg drove into its own hard stop every cycle. An out-of-range initial
+       pose does not fail loudly - it reads back as a joint sitting exactly
+       on its limit. -->
+  <xacro:property name="fold_roll"    value="0.0"/>
+  <xacro:property name="fold_pitch"   value="0.98"/>
+  <xacro:property name="fold_knee"    value="-2.65"/>
+
+  <!-- ========================= SENSOR HEAD ========================= -->
+  <xacro:property name="head_l"       value="0.115"/>
+  <xacro:property name="head_w"       value="0.205"/>
+  <xacro:property name="head_h"       value="0.16"/>
+  <xacro:property name="head_x"       value="${trunk_l/2 + head_l/2 - 0.012}"/>
+  <xacro:property name="head_mass"    value="1.4"/>
+
+  <xacro:property name="dcam_z"       value="0.034"/>
+  <xacro:property name="dcam_base"    value="0.05"/>
+  <xacro:property name="fcam_z"       value="-0.012"/>
+  <xacro:property name="us_y"         value="0.06"/>
+  <xacro:property name="us_z"         value="-0.055"/>
+
+  <xacro:property name="scam_x"       value="0.265"/>
+  <xacro:property name="scam_y"       value="${trunk_w/2}"/>
+  <xacro:property name="scam_z"       value="0.012"/>
+  <xacro:property name="rcam_x"       value="${-trunk_l/2}"/>
+  <xacro:property name="rcam_z"       value="0.025"/>
+
+  <!-- ============================ LiDAR ============================ -->
+  <xacro:property name="lidar_r"      value="0.052"/>
+  <xacro:property name="lidar_h"      value="0.078"/>
+  <xacro:property name="lidar_mass"   value="0.82"/>
+  <xacro:property name="lbrk_pz"      value="0.0205"/>
+  <xacro:property name="lbrk_t"       value="0.008"/>
+  <xacro:property name="lbrk_mass"    value="0.45"/>
+
+  <!-- The scanner hangs under the head's chin, as on the real machine.
+
+       It was on a mast in the middle of the deck. That gave a clean
+       horizon but stood a 348 mm tower 260 mm from the arm's base, inside
+       the slew, so the arm could not turn a full circle without hitting
+       it: nothing on the deck both clears the beams and stays out of a
+       722 mm manipulator's reach. Under the chin the band sits BELOW the
+       trunk bottom at -0.0725, so the body occludes nothing in the
+       horizontal plane, and it is 260 mm under the arm base and 565 mm
+       forward. Keep in step with SwRobotKinematics.cs. -->
+  <xacro:property name="lidar_x"      value="0.390"/>   <!-- flat chin -->
+  <xacro:property name="lbrk_z"       value="-0.080"/>  <!-- head underside -->
+  <xacro:property name="lidar_drop"   value="-0.085"/>  <!-- plate to drum base -->
+  <xacro:property name="lidar_z"      value="${lbrk_z+lidar_drop+0.045}"/>
+
+  <!-- ============================= IMU ============================= -->
+  <xacro:property name="imu_x"        value="0.0"/>
+  <xacro:property name="imu_y"        value="0.0"/>
+  <xacro:property name="imu_z"        value="0.0"/>
+
+  <!-- ============== Z1-STYLE 6-DOF MANIPULATOR ARM ================= -->
+  <!-- Link lengths follow Unitree's Z1 (~700 mm reach). The pedestal is
+       ours: the Z1 bolts to a flat deck.
+
+       The arm used to straddle the LiDAR on four posts at the bracket
+       station, which stood two posts either side of the drum about 18 mm
+       off it and blinded the scanner in four directions. It now sits on the
+       rear deck on a stub riser, low enough that the whole base stays under
+       the raised optical band. These must stay in step with
+       SwRobotKinematics.cs. -->
+  <xacro:property name="arm_x"        value="-0.175"/>  <!-- rear deck -->
+  <xacro:property name="arm_z"        value="${deck_top}"/>
+  <xacro:property name="ped_h"        value="0.030"/>   <!-- stub riser -->
+  <xacro:property name="base_h"       value="0.0585"/>  <!-- platform to J1 -->
+
+  <xacro:property name="arm_l12"      value="0.045"/>   <!-- J1 -> J2 -->
+  <xacro:property name="arm_l23"      value="0.350"/>   <!-- upper arm -->
+  <xacro:property name="arm_l34"      value="0.218"/>   <!-- forearm -->
+  <xacro:property name="arm_l45"      value="0.070"/>   <!-- wrist -->
+  <xacro:property name="arm_l56"      value="0.0492"/>  <!-- J5 -> J6 -->
+  <xacro:property name="arm_l6f"      value="0.035"/>   <!-- J6 -> jaws -->
+  <xacro:property name="arm_fing_y"   value="0.018"/>   <!-- half jaw gap -->
+
+  <xacro:property name="arm_mount_mass" value="1.25"/>
+  <xacro:property name="arm_l1_mass"  value="0.80"/>
+  <xacro:property name="arm_l2_mass"  value="1.05"/>
+  <xacro:property name="arm_l3_mass"  value="0.62"/>
+  <xacro:property name="arm_l4_mass"  value="0.28"/>
+  <xacro:property name="arm_l5_mass"  value="0.21"/>
+  <xacro:property name="arm_l6_mass"  value="0.32"/>
+  <xacro:property name="arm_jaw_mass" value="0.06"/>
+
+  <!-- Z1 joint travel -->
+  <xacro:property name="j1_lo" value="-2.62"/>  <xacro:property name="j1_hi" value="2.62"/>
+  <xacro:property name="j2_lo" value="-0.01"/>  <xacro:property name="j2_hi" value="3.14"/>
+  <xacro:property name="j3_lo" value="-2.88"/>  <xacro:property name="j3_hi" value="0.00"/>
+  <xacro:property name="j4_lo" value="-1.52"/>  <xacro:property name="j4_hi" value="1.52"/>
+  <xacro:property name="j5_lo" value="-1.34"/>  <xacro:property name="j5_hi" value="1.34"/>
+  <xacro:property name="j6_lo" value="-2.79"/>  <xacro:property name="j6_hi" value="2.79"/>
+  <xacro:property name="jaw_lo" value="0.0"/>   <xacro:property name="jaw_hi" value="0.035"/>
+
+  <xacro:property name="arm_effort"   value="30.0"/>
+  <xacro:property name="arm_vel"      value="3.14"/>
+  <!-- Rotor inertia seen through the wrist gearboxes, kg.m2, added to links 4
+       to 6. A real geared joint has it. Without it the bare links are so light
+       that their position loops were unstable at the 2 ms control step: joints
+       5 and 6 thrashed by up to 2 rad. Goes with the gains in controllers.yaml. -->
+  <xacro:property name="wrist_rotor"  value="0.01"/>
+  <!-- The jaws SLIDE, along Y, each jaw_hi metres out from shut. Shut leaves
+       22 mm between them.
+       They used to turn about Y, as the SolidWorks part still does, in opposite
+       directions. That swings one tip forwards and the other back: they
+       scissored past each other and could never close on anything. They also
+       sat pegged at the effort limit, with damping gains far too high for a
+       60 g part at a 2 ms control step. Units here are metres and newtons;
+       the gains are in controllers.yaml. -->
+  <xacro:property name="jaw_effort"   value="60.0"/>
+  <xacro:property name="jaw_vel"      value="0.2"/>
+
+  <!-- the tucked home pose, matching Kin.ArmHome() -->
+  <!-- The arm's rest pose, and it is STOWED, folded back over the trunk,
+       rather than the half-raised pose it used to be.
+
+       The arm weighs 3.4 kg against the robot's 65 kg, so it looks far too
+       small to matter - and by static mass it is. What matters is that it
+       sits on top, where it has leverage, and that the gait has no attitude
+       control at all. Measured both ways over a navigation run: with the arm
+       at its old half-raised home the robot tipped over mid-turn every time,
+       and with use_arm:=false it completed a 312 s run with many turns and
+       never exceeded 0.11 rad of roll. Same gait, same world, same goal.
+
+       Folded low and centred, the arm's mass is close to the trunk's own
+       centre and has little leverage left. The jaws are closed rather than
+       half-open. -->
+  <xacro:property name="home_j1" value="0.0"/>
+  <xacro:property name="home_j2" value="1.45"/>
+  <xacro:property name="home_j3" value="-2.55"/>
+  <xacro:property name="home_j4" value="1.10"/>
+  <xacro:property name="home_j5" value="0.0"/>
+  <xacro:property name="home_j6" value="0.0"/>
+  <xacro:property name="home_jaw" value="0.0"/>
+
+  <xacro:property name="PI"           value="3.14159265359"/>
+
+</robot>

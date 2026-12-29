@@ -1,0 +1,29 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>unitree_b2_description</name>
+  <version>1.0.0</version>
+  <description>
+    URDF/xacro description of a Unitree-B2-class quadruped robot with a full
+    sensor suite (32-beam 3D LiDAR, front RGB-D, fisheye, side and rear cameras,
+    ultrasonics, chin ToF, IMU and foot force sensors). Meshes are exported
+    from a SolidWorks model of the same robot.
+  </description>
+  <maintainer email="PioneerAIRobots@users.noreply.github.com">PioneerAIRobots</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>urdf</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher</exec_depend>
+  <exec_depend>joint_state_publisher_gui</exec_depend>
+  <exec_depend>rviz2</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

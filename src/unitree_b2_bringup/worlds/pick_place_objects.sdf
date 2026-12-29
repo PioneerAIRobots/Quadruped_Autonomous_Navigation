@@ -1,0 +1,51 @@
+<!--
+  pick_place_objects.sdf - two round tables and a red box.
+
+  Not a world of its own: pick_place.launch.py pastes this into office.world.
+  The tables are 0.60 m high because the arm's elbow bends downwards only, so
+  it reaches best a little below its shoulder (0.67 m), 0.65-0.77 m to the side.
+
+  They look round but collide as boxes: a cylinder standing on a cylinder gets
+  poor contact points in Gazebo.
+-->
+<model name="pick_table">
+  <static>true</static>
+  <pose>-0.9 2.3 0.30 0 0 0</pose>
+  <link name="link">
+    <collision name="c"><geometry><box><size>0.2 0.2 0.6</size></box></geometry>
+      <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface></collision>
+    <visual name="v"><geometry><cylinder><radius>0.14</radius><length>0.60</length></cylinder></geometry>
+      <material><ambient>0.55 0.55 0.58 1</ambient><diffuse>0.65 0.65 0.68 1</diffuse></material></visual>
+  </link>
+</model>
+
+<model name="place_table">
+  <static>true</static>
+  <pose>1.0 -2.4 0.30 0 0 0</pose>
+  <link name="link">
+    <collision name="c"><geometry><box><size>0.2 0.2 0.6</size></box></geometry>
+      <surface><friction><ode><mu>1.0</mu><mu2>1.0</mu2></ode></friction></surface></collision>
+    <visual name="v"><geometry><cylinder><radius>0.14</radius><length>0.60</length></cylinder></geometry>
+      <material><ambient>0.05 0.55 0.12 1</ambient><diffuse>0.08 0.70 0.16 1</diffuse></material></visual>
+  </link>
+</model>
+
+<!-- 40 x 40 x 120 mm, 200 g. Square, not round: see the jaw pads in gazebo.xacro.
+     Smooth, mu 0.4: the closing jaws then swing a box that stands up to about
+     20 degrees askew flat against them. At mu 1.5 it wedged by its corners.
+     Never put to sleep: asleep, it can hang at a tilt without falling. -->
+<model name="red_box">
+  <allow_auto_disable>false</allow_auto_disable>
+  <pose>-0.9 2.3 0.661 0 0 0.2</pose>
+  <link name="link">
+    <inertial><mass>0.2</mass>
+      <inertia><ixx>0.000267</ixx><iyy>0.000267</iyy><izz>0.0000533</izz><ixy>0</ixy><ixz>0</ixz><iyz>0</iyz></inertia></inertial>
+    <collision name="c"><geometry><box><size>0.04 0.04 0.12</size></box></geometry>
+      <surface>
+        <friction><ode><mu>0.4</mu><mu2>0.4</mu2></ode></friction>
+        <contact><ode><kp>100000</kp><kd>50</kd><min_depth>0.0005</min_depth><max_vel>0.1</max_vel></ode></contact>
+      </surface></collision>
+    <visual name="v"><geometry><box><size>0.04 0.04 0.12</size></box></geometry>
+      <material><ambient>0.75 0.03 0.03 1</ambient><diffuse>0.9 0.05 0.05 1</diffuse></material></visual>
+  </link>
+</model>

@@ -1,0 +1,21 @@
+# Parameters for Gazebo's own ROS node, passed to gzserver by gzserver.launch.py
+# as --ros-args --params-file <this> --.
+#
+# publish_rate is the rate of /clock, and its default of 10 Hz is the reason
+# this file exists. Every node in this stack runs on sim time, and an rclpy
+# timer on sim time cannot tick faster than the clock driving it. The gait
+# controller asks for 200 Hz; at the default it got 3.7 Hz with gaps of half
+# a second, which is far too coarse to place a foot deliberately. The robot
+# stood in place rocking, looking like a gait or a tuning fault, when the
+# gait was simply never being evaluated often enough to produce one.
+#
+# Nothing warns about this. The node reports the rate it wants, not the rate
+# it gets. Check it with:  ros2 topic hz /clock
+#
+# Note that `extra_gazebo_args` is NOT the way to set this. It is appended
+# after everything else with no --ros-args handling of its own, so a
+# "--ros-args -p publish_rate:=500.0" passed that way is silently ignored -
+# /clock stays at 10 Hz and the only clue is the gait still not working.
+gazebo:
+  ros__parameters:
+    publish_rate: 500.0

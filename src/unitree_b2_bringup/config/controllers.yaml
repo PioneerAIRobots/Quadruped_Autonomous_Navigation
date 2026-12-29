@@ -1,0 +1,248 @@
+# PID gains for the Gazebo hardware interface. These are not optional.
+#
+# gazebo_ros2_control drives a `position` command interface in one of two
+# ways. With gains configured it runs a PID and applies FORCE, which is what
+# a physics engine can integrate. With no gains it calls SetPosition and
+# TELEPORTS the joint to the commanded angle every cycle. On a fixed-base arm
+# teleporting is merely stiff; on a floating-base quadruped it injects energy
+# with nothing to absorb it and the robot is thrown clear of the world, at
+# one point 460 m downrange and still climbing.
+#
+# MIND THE KEYS. The plugin declares
+#     pid_gains.position.<joint>.kp / .ki / .kd
+# and nothing else. Written as pid_gains.<joint>.p / .i / .d - which is the
+# spelling ros2_control uses elsewhere - the whole block is ignored in
+# silence: no warning, no error, and every joint quietly goes on teleporting.
+# The symptom is intermittent, which is the misleading part. A robot that
+# has already collapsed is commanded to the pose it is already in, so
+# nothing teleports and the run looks stable; one that is still standing
+# when its controller activates is tracking a moving target, and it goes.
+# To confirm the gains are live - the plugin also logs "Setting kp = ..."
+# once per joint as it configures:
+#     ros2 param get /gazebo_ros2_control pid_gains.position.FL_calf_joint.kp
+#
+# On the leg gains being 5000 and not something tamer. ki is 0, so the
+# steady-state droop of a joint is simply (holding torque / kp). A knee
+# carrying its quarter of a 65 kg robot needs around 40 Nm, so kp = 500
+# droops about 0.08 rad - which sounds tolerable and is not. The droop
+# compounds down the leg, the robot settles into a crouch, and in a deep
+# enough crouch the calf lies nearly HORIZONTAL: knee torque then pushes
+# the foot sideways instead of lifting, so the robot cannot stand back up
+# whatever it is commanded. A FollowJointTrajectory goal to the stance was
+# accepted and aborted with error_code -4, PATH_TOLERANCE_VIOLATED, while
+# the knees sat at 50 Nm of a 320 Nm limit: not saturated, just too soft to
+# be anywhere near the commanded angle. At kp = 5000 the legs hold the
+# stance to 0.016 rad with 60-80 Nm, and the robot stands at full height.
+# The arm gains are scaled to match; the arm is lighter, hence smaller.
+gazebo_ros2_control:
+  ros__parameters:
+    # Hold every joint no controller has claimed yet, instead of letting it
+    # swing free.
+    #
+    # There is an unavoidable gap between Gazebo inserting the model and the
+    # spawners activating the controllers - roughly a second and a half per
+    # spawner, and they must run one at a time or they race on
+    # switch_controller. For that whole gap a 65 kg robot is standing on
+    # twelve free-swinging joints. It sags, and often enough it rolls: in
+    # repeated runs it ended on its side about a third of the time, from an
+    # identical launch, which is the sort of failure that looks like a gait
+    # bug and is not one. Reordering the spawners only moves the gap around;
+    # this removes it.
+    hold_joints: true
+    pid_gains:
+      position:
+        FL_hip_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        FL_thigh_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        FL_calf_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        FR_hip_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        FR_thigh_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        FR_calf_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RL_hip_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RL_thigh_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RL_calf_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RR_hip_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RR_thigh_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        RR_calf_joint:
+          {kp: 5000.0, ki: 0.0, kd: 50.0}
+        arm_joint1:
+          {kp: 600.0, ki: 0.0, kd: 25.0}
+        arm_joint2:
+          {kp: 600.0, ki: 0.0, kd: 25.0}
+        arm_joint3:
+          {kp: 600.0, ki: 0.0, kd: 25.0}
+        # Wrist: kd * 2 ms must stay well below the inertia it acts on, 0.01
+        # kg.m2 (wrist_rotor in const.xacro), or the joint thrashes.
+        arm_joint4:
+          {kp: 150.0, ki: 0.0, kd: 2.5}
+        arm_joint5:
+          {kp: 100.0, ki: 0.0, kd: 2.0}
+        arm_joint6:
+          {kp: 100.0, ki: 0.0, kd: 2.0}
+        # Sliding jaws: N/m and N.s/m. A 40 mm object holds each jaw 9 mm
+        # out, which is 45 N of grip. kd must stay below 0.06 kg / 2 ms =
+        # 30, or the loop is unstable at this update rate.
+        arm_jaw_left_joint:
+          {kp: 5000.0, ki: 0.0, kd: 12.0}
+        arm_jaw_right_joint:
+          {kp: 5000.0, ki: 0.0, kd: 12.0}
+
+controller_manager:
+  ros__parameters:
+    update_rate: 500   # Hz - matches the real B2 low-level loop
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    imu_sensor_broadcaster:
+      type: imu_sensor_broadcaster/IMUSensorBroadcaster
+
+    joint_trajectory_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    # The gait needs a streaming interface, not a trajectory one. A trot
+    # recomputes all twelve angles every control cycle; sending that as a
+    # succession of FollowJointTrajectory goals means each one preempts the
+    # last and the legs stutter. This controller just takes the twelve
+    # numbers. It claims the SAME position interfaces as
+    # joint_trajectory_controller, so only one of the two can be active -
+    # gazebo.launch.py picks with legs_controller:=trajectory|group_position.
+    leg_position_controller:
+      type: position_controllers/JointGroupPositionController
+
+    joint_group_effort_controller:
+      type: effort_controllers/JointGroupEffortController
+
+    # the manipulator is its own controller, so the legs and the arm can be
+    # commanded independently - a trajectory to the arm must not disturb a gait
+    arm_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+    gripper_controller:
+      type: joint_trajectory_controller/JointTrajectoryController
+
+joint_state_broadcaster:
+  ros__parameters:
+    use_local_topics: false
+
+imu_sensor_broadcaster:
+  ros__parameters:
+    sensor_name: trunk_imu
+    frame_id: imu_link
+
+joint_trajectory_controller:
+  ros__parameters:
+    joints:
+      - FL_hip_joint
+      - FL_thigh_joint
+      - FL_calf_joint
+      - FR_hip_joint
+      - FR_thigh_joint
+      - FR_calf_joint
+      - RL_hip_joint
+      - RL_thigh_joint
+      - RL_calf_joint
+      - RR_hip_joint
+      - RR_thigh_joint
+      - RR_calf_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    state_publish_rate: 200.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: true
+    constraints:
+      stopped_velocity_tolerance: 0.05
+      goal_time: 0.5
+      FL_hip_joint:   {trajectory: 0.15, goal: 0.08}
+      FL_thigh_joint: {trajectory: 0.15, goal: 0.08}
+      FL_calf_joint:  {trajectory: 0.15, goal: 0.08}
+      FR_hip_joint:   {trajectory: 0.15, goal: 0.08}
+      FR_thigh_joint: {trajectory: 0.15, goal: 0.08}
+      FR_calf_joint:  {trajectory: 0.15, goal: 0.08}
+      RL_hip_joint:   {trajectory: 0.15, goal: 0.08}
+      RL_thigh_joint: {trajectory: 0.15, goal: 0.08}
+      RL_calf_joint:  {trajectory: 0.15, goal: 0.08}
+      RR_hip_joint:   {trajectory: 0.15, goal: 0.08}
+      RR_thigh_joint: {trajectory: 0.15, goal: 0.08}
+      RR_calf_joint:  {trajectory: 0.15, goal: 0.08}
+
+arm_controller:
+  ros__parameters:
+    joints:
+      - arm_joint1
+      - arm_joint2
+      - arm_joint3
+      - arm_joint4
+      - arm_joint5
+      - arm_joint6
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    state_publish_rate: 100.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: true
+
+gripper_controller:
+  ros__parameters:
+    joints:
+      - arm_jaw_left_joint
+      - arm_jaw_right_joint
+    command_interfaces:
+      - position
+    state_interfaces:
+      - position
+      - velocity
+    state_publish_rate: 50.0
+    action_monitor_rate: 20.0
+    allow_partial_joints_goal: true
+
+# The joint order here IS the order of the Float64MultiArray the gait
+# controller publishes. gait_controller.py builds its list the same way -
+# FL, FR, RL, RR, each hip, thigh, calf. Reorder one and not the other and
+# the robot will walk with its legs swapped, which looks like a gait bug.
+leg_position_controller:
+  ros__parameters:
+    joints:
+      - FL_hip_joint
+      - FL_thigh_joint
+      - FL_calf_joint
+      - FR_hip_joint
+      - FR_thigh_joint
+      - FR_calf_joint
+      - RL_hip_joint
+      - RL_thigh_joint
+      - RL_calf_joint
+      - RR_hip_joint
+      - RR_thigh_joint
+      - RR_calf_joint
+
+joint_group_effort_controller:
+  ros__parameters:
+    joints:
+      - FL_hip_joint
+      - FL_thigh_joint
+      - FL_calf_joint
+      - FR_hip_joint
+      - FR_thigh_joint
+      - FR_calf_joint
+      - RL_hip_joint
+      - RL_thigh_joint
+      - RL_calf_joint
+      - RR_hip_joint
+      - RR_thigh_joint
+      - RR_calf_joint

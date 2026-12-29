@@ -1,0 +1,177 @@
+<?xml version="1.0"?>
+<!--
+  unitree_b2.urdf.xacro - top level robot description.
+
+  Arguments
+    use_mesh       true  -> visuals use the STLs exported from SolidWorks
+                   false -> visuals use primitives (works before you run the
+                            SolidWorks export, and is much lighter in RViz)
+    use_gazebo     add Gazebo Classic sensor plugins + physics properties
+    use_ros2_control  add the ros2_control hardware block
+    sim_mode       gazebo | mock | real   (which ros2_control plugin to load)
+
+  Build it:
+    ros2 run xacro xacro unitree_b2.urdf.xacro use_mesh:=true > /tmp/b2.urdf
+    check_urdf /tmp/b2.urdf
+-->
+<robot name="unitree_b2" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <xacro:arg name="use_mesh"          default="true"/>
+  <xacro:arg name="use_gazebo"        default="true"/>
+  <xacro:arg name="use_ros2_control"  default="true"/>
+  <xacro:arg name="use_arm"           default="true"/>
+  <xacro:arg name="sim_mode"          default="gazebo"/>
+  <!-- Scale on the leg joints' dry friction. 1.0 is what const.xacro says,
+       and that is 32 Nm about each hip roll - deliberately large, to stop a
+       limp robot splaying sideways in the window before the controllers
+       activate. It is nearly free under POSITION control, where a joint at
+       kp 5000 pays 0.006 rad of error for it.
+
+       It is not free under TORQUE control. The impedance controller's whole
+       authority at the hip is tens of Nm, so 32 Nm of stiction is a dead band
+       the controller cannot see past: the body sway, which is the only thing
+       that uses hip roll, simply stops happening. 0.1 was tried for effort
+       runs and put back to 1.0; the hip has a higher kp instead. Every mode
+       now uses 1.0 unless fric_scale:= is given to gazebo.launch.py. -->
+  <xacro:arg name="fric_scale"        default="1.0"/>
+  <!-- Which command interface the twelve leg joints offer: position (with
+       velocity alongside) or effort. ONE of them, never both - see the long
+       note in ros2_control.xacro, where offering both killed gzserver
+       outright. gazebo.launch.py sets it from legs_controller. -->
+  <xacro:arg name="legs_iface"        default="position"/>
+
+  <xacro:property name="use_mesh" value="$(arg use_mesh)"/>
+  <xacro:property name="use_arm"  value="$(arg use_arm)"/>
+  <xacro:property name="fric_scale" value="$(arg fric_scale)"/>
+  <xacro:property name="legs_iface" value="$(arg legs_iface)"/>
+
+  <xacro:include filename="$(find unitree_b2_description)/urdf/const.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/materials.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/leg.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/sensors.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/arm.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/gazebo.xacro"/>
+  <xacro:include filename="$(find unitree_b2_description)/urdf/ros2_control.xacro"/>
+
+  <!-- ===================================================================
+       base_footprint -> base_link
+       base_footprint sits on the ground directly under base_link; most
+       navigation stacks expect it to exist.
+       =================================================================== -->
+  <link name="base_footprint"/>
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child  link="base_link"/>
+    <origin xyz="0 0 0.50" rpy="0 0 0"/>
+  </joint>
+
+  <!-- ============================ TRUNK ============================== -->
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <xacro:if value="${use_mesh}">
+          <mesh filename="package://unitree_b2_description/meshes/visual/base_link.stl"/>
+        </xacro:if>
+        <xacro:unless value="${use_mesh}">
+          <box size="${trunk_l} ${trunk_w} ${trunk_h}"/>
+        </xacro:unless>
+      </geometry>
+      <material name="shell_grey"/>
+    </visual>
+    <collision>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry><box size="${trunk_l} ${trunk_w} ${trunk_h}"/></geometry>
+    </collision>
+    <collision>
+      <origin xyz="-0.02 0 ${trunk_h/2 + deck_h/2}" rpy="0 0 0"/>
+      <geometry><box size="0.46 0.20 ${deck_h}"/></geometry>
+    </collision>
+    <inertial>
+      <origin xyz="0.005 0 -0.005" rpy="0 0 0"/>
+      <mass value="${trunk_mass}"/>
+      <!-- solid-box approximation, scaled to the datasheet mass -->
+      <inertia ixx="${trunk_mass*(trunk_w*trunk_w + trunk_h*trunk_h)/12.0}" ixy="0.0" ixz="0.0"
+               iyy="${trunk_mass*(trunk_l*trunk_l + trunk_h*trunk_h)/12.0}" iyz="0.0"
+               izz="${trunk_mass*(trunk_l*trunk_l + trunk_w*trunk_w)/12.0}"/>
+    </inertial>
+  </link>
+
+  <!-- ===================== NON-STRUCTURAL BODY PARTS ================== -->
+  <link name="deck_cover">
+    <visual>
+      <geometry>
+        <xacro:if value="${use_mesh}">
+          <mesh filename="package://unitree_b2_description/meshes/visual/deck_cover.stl"/>
+        </xacro:if>
+        <xacro:unless value="${use_mesh}">
+          <box size="0.45 0.192 0.01"/>
+        </xacro:unless>
+      </geometry>
+      <material name="shell_grey"/>
+    </visual>
+    <xacro:box_inertia m="1.1" x="0.45" y="0.192" z="0.01">
+      <origin xyz="0 0 0.005" rpy="0 0 0"/>
+    </xacro:box_inertia>
+  </link>
+  <joint name="deck_cover_joint" type="fixed">
+    <parent link="base_link"/>
+    <child  link="deck_cover"/>
+    <origin xyz="-0.02 0 ${deck_top}" rpy="0 0 0"/>
+  </joint>
+
+  <link name="battery">
+    <visual>
+      <geometry>
+        <xacro:if value="${use_mesh}">
+          <mesh filename="package://unitree_b2_description/meshes/visual/battery.stl"/>
+        </xacro:if>
+        <xacro:unless value="${use_mesh}">
+          <box size="0.30 0.165 0.085"/>
+        </xacro:unless>
+      </geometry>
+      <material name="dark_grey"/>
+    </visual>
+    <xacro:box_inertia m="7.5" x="0.30" y="0.165" z="0.085">
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+    </xacro:box_inertia>
+  </link>
+  <joint name="battery_joint" type="fixed">
+    <parent link="base_link"/>
+    <child  link="battery"/>
+    <origin xyz="-0.03 0 ${-trunk_h/2 + 0.085/2 + 0.004}" rpy="0 0 0"/>
+  </joint>
+
+  <!-- The carry handle used to be here: eight rods arching over the deck to
+       a rail at z = 0.265. It is gone. With the manipulator on the rear deck
+       the handle stood inside the slew, fouling the arm by 163 mm at the
+       rails and 46 mm at the rear legs on any low forward reach, and once
+       the scanner moved to the chin it was no longer earning that cost. -->
+
+  <!-- ============================== LEGS ============================== -->
+  <!-- rear hips reuse the opposite-hand casting rotated 180 deg about Z,
+       exactly like the real machine -->
+  <xacro:leg prefix="FL" sx=" 1" sy=" 1" hip_mesh="hip_left"  hip_yaw="0"     thigh_mesh="thigh_left"  use_mesh="${use_mesh}"/>
+  <xacro:leg prefix="FR" sx=" 1" sy="-1" hip_mesh="hip_right" hip_yaw="0"     thigh_mesh="thigh_right" use_mesh="${use_mesh}"/>
+  <xacro:leg prefix="RL" sx="-1" sy=" 1" hip_mesh="hip_right" hip_yaw="${PI}" thigh_mesh="thigh_left"  use_mesh="${use_mesh}"/>
+  <xacro:leg prefix="RR" sx="-1" sy="-1" hip_mesh="hip_left"  hip_yaw="${PI}" thigh_mesh="thigh_right" use_mesh="${use_mesh}"/>
+
+  <!-- ============================ SENSORS ============================= -->
+  <xacro:sensor_suite use_mesh="${use_mesh}"/>
+
+  <!-- ====================== MANIPULATOR ARM =========================== -->
+  <xacro:if value="${use_arm}">
+    <xacro:arm_suite use_mesh="${use_mesh}"/>
+  </xacro:if>
+
+  <!-- ========================== ros2_control ========================== -->
+  <xacro:if value="$(arg use_ros2_control)">
+    <xacro:b2_ros2_control sim_mode="$(arg sim_mode)" use_arm="${use_arm}"/>
+  </xacro:if>
+
+  <!-- ============================= GAZEBO ============================= -->
+  <xacro:if value="$(arg use_gazebo)">
+    <xacro:b2_gazebo/>
+  </xacro:if>
+
+</robot>
