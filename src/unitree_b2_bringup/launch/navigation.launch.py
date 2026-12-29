@@ -90,14 +90,19 @@ def generate_launch_description():
     # above, because it needs them while it is building the robot description
     # rather than later when a LaunchConfiguration would resolve. _arg() reads
     # sys.argv, and launch_arguments passed to an include never appear there -
-    # they would be accepted in silence and ignored. For `rviz` that would
-    # mean a second RViz; for `legs_controller` it would mean the trajectory
+    # they would be accepted in silence and ignored. For `gazebo_rviz` that
+    # would mean a second RViz; for `legs_controller` it would mean the trajectory
     # controller instead of the gait, so /cmd_vel would go nowhere and the
     # robot would stand perfectly still while Nav2 drove into a timeout.
     #
     # Anything the user typed themselves is left alone.
+    #
+    # It is `gazebo_rviz` and not `rviz` because launch evaluates this file
+    # twice when pick_place.launch.py includes it. An `rviz:=false` added here
+    # the first time was read as the user's own the second time, so the mission
+    # never opened RViz.
     for name, value in (("legs_controller", "effort"),
-                        ("rviz", "false"),
+                        ("gazebo_rviz", "false"),
                         ("world", world)):
         if not any(a.startswith(name + ":=") for a in sys.argv):
             sys.argv.append(f"{name}:={value}")

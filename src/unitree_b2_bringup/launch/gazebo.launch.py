@@ -371,7 +371,9 @@ def generate_launch_description():
     # Two RViz instances on one X display is not an error, but it is two
     # copies of a heavy renderer competing with Gazebo for the GPU, and
     # Gazebo here is already running at a real-time factor of about 0.2.
-    stand_then = [rviz] if _arg("rviz", "true").lower() in ("true", "1", "yes") else []
+    # It says so with gazebo_rviz:=false, which is about this window only.
+    want_rviz = _arg("gazebo_rviz", _arg("rviz", "true"))
+    stand_then = [rviz] if want_rviz.lower() in ("true", "1", "yes") else []
     # With the gait controller driving the legs there is nothing to stand up:
     # gait_controller.py eases into the stance itself, and this trajectory
     # would be published to a controller that is not even active.
@@ -449,7 +451,7 @@ def generate_launch_description():
         then = [nxt, weight_on] if zero_g and prev is load_jtc else [nxt]
         leg_startup.append(
             RegisterEventHandler(OnProcessExit(target_action=prev, on_exit=then)))
-    # Only if there is actually something to run afterwards. With rviz:=false
+    # Only if there is actually something to run afterwards. With no RViz
     # and no auto_stand - which is exactly how navigation.launch.py includes
     # this file - stand_then is empty, and registering a handler with an empty
     # on_exit makes launch itself throw before anything starts at all:
