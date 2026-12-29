@@ -11,8 +11,12 @@
 
   <exec_depend>unitree_b2_description</exec_depend>
   <exec_depend>gazebo_ros</exec_depend>
+  <!-- the laser, camera, foot contact and ground truth plugins in the URDF -->
+  <exec_depend>gazebo_plugins</exec_depend>
   <exec_depend>gazebo_ros2_control</exec_depend>
   <exec_depend>controller_manager</exec_depend>
+  <!-- the `ros2 control` command -->
+  <exec_depend>ros2controlcli</exec_depend>
   <!-- gait_controller.py asks list_controllers whether the leg controller is
        active before it starts commanding the legs. -->
   <exec_depend>controller_manager_msgs</exec_depend>
