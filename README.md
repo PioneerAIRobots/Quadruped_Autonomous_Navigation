@@ -74,8 +74,8 @@ You need **Ubuntu 22.04** (WSL2 works too) with **[ROS 2 Humble](https://docs.ro
 **1. Get the code**
 
 ```bash
-git clone https://github.com/PioneerAIRobots/Quardruped_Autonomous_Navigation.git
-cd Quardruped_Autonomous_Navigation
+git clone https://github.com/PioneerAIRobots/Quadruped_Autonomous_Navigation.git
+cd Quadruped_Autonomous_Navigation
 ```
 
 **2. Install what it needs, and build**
