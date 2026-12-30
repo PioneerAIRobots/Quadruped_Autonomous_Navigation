@@ -15,6 +15,8 @@
 
 **[▶ Watch the 42-second video with sound](docs/media/demo.mp4)**
 
+**[🎓 Free video course: build this robot dog step by step (YouTube playlist)](https://www.youtube.com/playlist?list=PLRRLcveNYrIw)**
+
 [Quick start](#-quick-start) • [Pick and place](#-pick-and-place) • [How it works](#-how-it-works) • [Results](#-results) • [Troubleshooting](#-troubleshooting)
 
 </div>
